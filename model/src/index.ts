@@ -16,7 +16,7 @@ import {
 } from "@platforma-sdk/model";
 import { kind } from "@platforma-open/milaboratories.embedding-clustering.kind";
 import { blockDataModel } from "./dataModel";
-import { deriveTemplateParams } from "./templateParams";
+import { applyParams, deriveTemplateParams } from "./templateParams";
 import {
   cpuError,
   defaultSubtitle,
@@ -45,7 +45,7 @@ export {
   selectionKey,
 } from "./types";
 export { blockDataModel, initBlockData } from "./dataModel";
-export { deriveTemplateParams } from "./templateParams";
+export { applyParams, deriveTemplateParams } from "./templateParams";
 
 // Key axes of the datasets this block clusters: bulk and single-cell clonotypes, and variants.
 const DATASET_KEY_AXES: ReadonlySet<string> = new Set([
@@ -117,9 +117,11 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
     };
   })
 
-  // Inverse of the kind's init-params contract. Named rather than inline so the round trip
-  // against `initBlockData` can be tested directly; see model/src/templateParams.ts.
+  // The kind's params out of the data and back onto it. Named rather than inline so the two can be
+  // tested against each other directly; see model/src/templateParams.ts.
   .templateParams(deriveTemplateParams)
+
+  .applyParams(applyParams)
 
   .output("datasetOptions", (ctx): DatasetOption[] => {
     // Labels as before: derived across the three clonotype/peptide anchor dataset shapes,

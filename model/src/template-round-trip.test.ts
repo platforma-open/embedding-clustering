@@ -1,21 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { kind } from "@platforma-open/milaboratories.embedding-clustering.kind";
 import { createPlDataTableStateV2 } from "@platforma-sdk/model";
+import type { BlockParams } from "@platforma-open/milaboratories.embedding-clustering.kind";
 import { initBlockData } from "./dataModel";
-import { deriveTemplateParams } from "./templateParams";
+import { applyParams, deriveTemplateParams } from "./templateParams";
 import type { BlockData } from "./types";
 import { DEFAULT_MIN_SEQUENCE_SUPPORT, defaultSubtitle } from "./types";
+
+/** Params as a template file carries them: through JSON and back through the kind's parser. */
+const transport = (params: BlockParams): BlockParams =>
+  kind.parseInitializationParams(JSON.parse(JSON.stringify(params)));
+
+/** A value as it is stored: JSON, where an `undefined` field and a missing one are the same. */
+const stored = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
 /**
  * The three steps a project template actually takes between two blocks: the source block's
  * state is projected out, the file's params are read back by the kind, and the new block is
- * initialised from them. Anything one of the three drops is a setting the user has to make
- * again.
+ * built from them over the defaults. Anything one of the three drops is a setting the user has
+ * to make again.
  */
 const roundTrip = (data: BlockData): BlockData =>
-  initBlockData(
-    kind.parseInitializationParams(JSON.parse(JSON.stringify(deriveTemplateParams(data)))),
-  );
+  applyParams(initBlockData(), transport(deriveTemplateParams(data)));
 
 /** Anchored keys, as `sequenceOptions` mints them and `deriveSourceSeqRefs` stores them. */
 const ANCHORED_IDS = [
@@ -83,7 +89,7 @@ describe("export -> apply", () => {
   });
 
   it("seeds a block with no params at all from the defaults", () => {
-    const fresh = initBlockData(undefined);
+    const fresh = initBlockData();
 
     expect(fresh.minClusterSize).toBe(2);
     expect(fresh.rescueNoise).toBe(true);
@@ -111,5 +117,146 @@ describe("export -> apply", () => {
     expect(seeded.alignmentModel).toEqual({});
     expect(seeded.graphStateBubble.template).toBe("bubble");
     expect(seeded.graphStateHistogram.template).toBe("bins");
+  });
+});
+
+/** A block a user has worked in: every setting made, and view state the params do not describe. */
+const WORKED_IN: BlockData = {
+  ...CONFIGURED,
+  // Opaque to the block: a cached grid state stands in for what the table saves.
+  tableState: {
+    ...createPlDataTableStateV2(),
+    stateCache: [{ sourceId: "clusters", searchString: "CAS" }],
+  } as unknown as BlockData["tableState"],
+  graphStateBubble: {
+    title: "Top clusters",
+    template: "bubble",
+    currentTab: "settings",
+    layersSettings: { bubble: { normalizationDirection: "row" } },
+  },
+  alignmentModel: { version: 1, widgets: ["consensus", "seqLogo"] },
+  graphStateHistogram: {
+    title: "Sizes",
+    template: "bins",
+    currentTab: null,
+    axesSettings: { other: { binsCount: 50 } },
+  },
+};
+
+const HALF: BlockData = {
+  ...WORKED_IN,
+  embeddingRef: undefined,
+  subtitleLabel: "",
+  sequencesRef: [],
+  customBlockLabel: "",
+  maxClusterSize: undefined,
+  mem: undefined,
+  cpu: undefined,
+};
+
+const DATA: [string, BlockData][] = [
+  ["the defaults", initBlockData()],
+  ["a fully configured block", CONFIGURED],
+  ["a block with view state", WORKED_IN],
+  ["a half-configured block", HALF],
+];
+
+const OTHER_EMBEDDING = { __isRef: true as const, blockId: "b4", name: "pf/embedding2" };
+
+const PARAMS: [string, BlockParams][] = [
+  ["no params", {}],
+  ["a dataset alone", { datasetRef: CONFIGURED.datasetRef }],
+  ["a configured block's params", deriveTemplateParams(CONFIGURED)],
+  [
+    "another embedding and settings",
+    {
+      datasetRef: CONFIGURED.datasetRef,
+      embeddingRef: OTHER_EMBEDDING,
+      sequencesRef: [ANCHORED_IDS[0]],
+      minClusterSize: 3,
+      rescueNoise: true,
+      minSequenceSupport: 0,
+      cpu: 64,
+    },
+  ],
+];
+
+describe("applyParams", () => {
+  describe.each(DATA)("on %s", (_label, data) => {
+    it("gives the data back from its own params", () => {
+      expect(stored(applyParams(data, transport(deriveTemplateParams(data))))).toEqual(
+        stored(data),
+      );
+    });
+
+    it.each(PARAMS)("projects %s as it would onto the defaults", (_p, params) => {
+      const p = transport(params);
+      expect(deriveTemplateParams(applyParams(data, p))).toEqual(
+        deriveTemplateParams(applyParams(initBlockData(), p)),
+      );
+    });
+  });
+
+  it("keeps the view state, writes every setting", () => {
+    const p = transport(PARAMS[3][1]);
+    const applied = applyParams(WORKED_IN, p);
+
+    expect(applied.tableState).toEqual(WORKED_IN.tableState);
+    expect(applied.graphStateBubble).toEqual(WORKED_IN.graphStateBubble);
+    expect(applied.alignmentModel).toEqual(WORKED_IN.alignmentModel);
+    expect(applied.graphStateHistogram).toEqual(WORKED_IN.graphStateHistogram);
+    expect(stored(deriveTemplateParams(applied))).toEqual(
+      stored({
+        datasetRef: CONFIGURED.datasetRef,
+        embeddingRef: OTHER_EMBEDDING,
+        sequencesRef: [ANCHORED_IDS[0]],
+        minClusterSize: 3,
+        rescueNoise: true,
+        minSequenceSupport: 0,
+        cpu: 8, // clamped to MAX_CPU
+        customBlockLabel: "",
+      }),
+    );
+  });
+
+  it("unsets what the params leave out rather than keeping it", () => {
+    const applied = applyParams(WORKED_IN, transport({ datasetRef: CONFIGURED.datasetRef }));
+    const defaults = initBlockData();
+
+    expect(applied.filterRef).toBeUndefined();
+    expect(applied.embeddingRef).toBeUndefined();
+    expect(applied.sequencesRef).toEqual([]);
+    expect(applied.minClusterSize).toBe(defaults.minClusterSize);
+    expect(applied.rescueNoise).toBe(defaults.rescueNoise);
+    expect(applied.minSequenceSupport).toBe(defaults.minSequenceSupport);
+    expect(applied.maxClusterSize).toBeUndefined();
+    expect(applied.mem).toBeUndefined();
+    expect(applied.cpu).toBeUndefined();
+    expect(applied.customBlockLabel).toBe("");
+  });
+
+  it("keeps the embedding's label for the same embedding and clears it for another", () => {
+    const same = applyParams(WORKED_IN, transport(deriveTemplateParams(CONFIGURED)));
+    expect(same.subtitleLabel).toBe(WORKED_IN.subtitleLabel);
+
+    const other = applyParams(WORKED_IN, transport(PARAMS[3][1]));
+    expect(other.subtitleLabel).toBe("");
+  });
+
+  it("seeds a new block as the data model's init did when it took the params", () => {
+    // What `init(params)` produced before the block declared applyParams.
+    expect(stored(applyParams(initBlockData(), transport(PARAMS[3][1])))).toEqual(
+      stored({
+        ...initBlockData(),
+        datasetRef: CONFIGURED.datasetRef,
+        embeddingRef: OTHER_EMBEDDING,
+        sequencesRef: [ANCHORED_IDS[0]],
+        minClusterSize: 3,
+        rescueNoise: true,
+        minSequenceSupport: 0,
+        cpu: 8,
+      }),
+    );
+    expect(stored(applyParams(initBlockData(), transport({})))).toEqual(stored(initBlockData()));
   });
 });
