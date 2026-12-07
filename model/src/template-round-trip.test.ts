@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { kind } from "@platforma-open/milaboratories.embedding-clustering.kind";
-import { createPlDataTableStateV2 } from "@platforma-sdk/model";
+import type { PTableColumnId } from "@platforma-sdk/model";
+import {
+  canonicalizeJson,
+  createDefaultPTableParams,
+  createGlobalPObjectId,
+  createPlDataTableStateV2,
+} from "@platforma-sdk/model";
 import type { BlockParams } from "@platforma-open/milaboratories.embedding-clustering.kind";
 import { initBlockData } from "./dataModel";
 import { applyParams, deriveTemplateParams } from "./templateParams";
@@ -120,14 +126,38 @@ describe("export -> apply", () => {
   });
 });
 
+/** Columns of the clusters table. */
+const CLUSTER_SIZE: PTableColumnId = {
+  type: "column",
+  id: createGlobalPObjectId("clustering", "clusterSize"),
+};
+const SUPPORT: PTableColumnId = {
+  type: "column",
+  id: createGlobalPObjectId("clustering", "sequenceSupport"),
+};
+
 /** A block a user has worked in: every setting made, and view state the params do not describe. */
 const WORKED_IN: BlockData = {
   ...CONFIGURED,
-  // Opaque to the block: a cached grid state stands in for what the table saves.
+  // Opaque to the block: a table the user sorted, searched and hid a column of.
   tableState: {
     ...createPlDataTableStateV2(),
-    stateCache: [{ sourceId: "clusters", searchString: "CAS" }],
-  } as unknown as BlockData["tableState"],
+    stateCache: [
+      {
+        sourceId: "clusters",
+        gridState: {
+          columnVisibility: { hiddenColIds: [canonicalizeJson<PTableColumnId>(SUPPORT)] },
+        },
+        sorting: [{ column: CLUSTER_SIZE, ascending: false, naAndAbsentAreLeastValues: true }],
+        hiddenColIds: [SUPPORT],
+        sheetsState: [],
+        filtersState: null,
+        defaultFiltersState: null,
+        searchString: "CAS",
+      },
+    ],
+    pTableParams: { ...createDefaultPTableParams(), sourceId: "clusters" },
+  },
   graphStateBubble: {
     title: "Top clusters",
     template: "bubble",
