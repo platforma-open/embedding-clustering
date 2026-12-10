@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.0
+
+### Patch Changes
+
+- 9534256: The block puts its params onto its data itself with `applyParams`, the inverse of `templateParams`: every setting is written from the params, and the table, graph and alignment view state is kept.
+- 3f55987: Update the Platforma SDK to 1.97.
+
 ## 2.4.4
 
 ### Patch Changes

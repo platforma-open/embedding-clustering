@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.0
+
+### Patch Changes
+
+- 3f55987: Update the Platforma SDK to 1.97.
+- Updated dependencies [9534256]
+- Updated dependencies [3f55987]
+  - @platforma-open/milaboratories.embedding-clustering.model@2.5.0
+
 ## 2.4.4
 
 ### Patch Changes
