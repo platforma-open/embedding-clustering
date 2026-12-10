@@ -1,33 +1,27 @@
 import strings from "@milaboratories/strings";
 import { createPlDataTableStateV2, DataModelBuilder } from "@platforma-sdk/model";
-import type { BlockParams } from "@platforma-open/milaboratories.embedding-clustering.kind";
 import { kind } from "@platforma-open/milaboratories.embedding-clustering.kind";
 import type { BlockData } from "./types";
 import { clampCpu, DEFAULT_MIN_SEQUENCE_SUPPORT } from "./types";
 
 /**
- * The state a new block starts in, from the params a template handed it.
- *
- * A named function rather than an inline lambda so the export/apply round trip can be
- * exercised directly: `deriveTemplateParams` and this are inverses over the fields a user
- * sets, and `model/src/template-round-trip.test.ts` is what holds them to it.
+ * The state a new block starts in. A block seeded from params starts in
+ * `applyParams(initBlockData(), params)`, which writes them over these defaults.
  */
-export function initBlockData(params: BlockParams | undefined): BlockData {
+export function initBlockData(): BlockData {
   return {
-    customBlockLabel: params?.customBlockLabel ?? "",
-    // The embedding column's result-pool label is not part of a template; the subtitle shows the
-    // settings part until the user picks an embedding.
+    customBlockLabel: "",
     subtitleLabel: "",
-    datasetRef: params?.datasetRef,
-    filterRef: params?.filterRef,
-    embeddingRef: params?.embeddingRef,
-    sequencesRef: params?.sequencesRef ?? [],
-    minClusterSize: params?.minClusterSize ?? 2, // HDBSCAN; fixed small default, not scaled with N
-    rescueNoise: params?.rescueNoise ?? true,
-    minSequenceSupport: params?.minSequenceSupport ?? DEFAULT_MIN_SEQUENCE_SUPPORT,
-    maxClusterSize: params?.maxClusterSize,
-    mem: params?.mem,
-    cpu: clampCpu(params?.cpu), // a template may carry more than MAX_CPU
+    datasetRef: undefined,
+    filterRef: undefined,
+    embeddingRef: undefined,
+    sequencesRef: [],
+    minClusterSize: 2, // HDBSCAN; fixed small default, not scaled with N
+    rescueNoise: true,
+    minSequenceSupport: DEFAULT_MIN_SEQUENCE_SUPPORT,
+    maxClusterSize: undefined,
+    mem: undefined,
+    cpu: undefined,
     tableState: createPlDataTableStateV2(),
     graphStateBubble: {
       title: "Most abundant clusters",
@@ -78,4 +72,4 @@ export const blockDataModel = new DataModelBuilder({ kind })
     ...rest,
     subtitleLabel: "",
   }))
-  .init(({ params }) => initBlockData(params));
+  .init(() => initBlockData());
