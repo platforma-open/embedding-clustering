@@ -50,7 +50,7 @@
       "support": "mailto:support@milaboratories.com",
       "description": "Groups clonotypes or peptides into clusters by distance in a learned embedding space using HDBSCAN.",
       "longDescription": "file:../docs/description.md",
-      "changelog": "file:../CHANGELOG.md",
+      "changelog": "file:CHANGELOG.md",
       "tags": [
         "airr",
         "downstream",
