@@ -84,6 +84,7 @@ self.body(func(inputs) {
 		saveFile("cluster-to-seq-top.tsv").
 		saveFile("cluster-radius-top.tsv").
 		saveFile("abundances-top.tsv").
+		oomRetry().
 		run()
 
 	return {

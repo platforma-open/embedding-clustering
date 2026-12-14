@@ -120,6 +120,7 @@ self.body(func(inputs) {
 			saveFile("dedup_mapping.tsv").
 			saveFile("centroid_distances.tsv").
 			saveStdoutStream().
+			oomRetry().
 			run()
 
 		return {

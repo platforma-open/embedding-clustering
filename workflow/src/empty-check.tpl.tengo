@@ -28,6 +28,7 @@ self.body(func(inputs) {
 			arg("--input-separator").arg("\t").
 			saveFileContent("isFileEmpty.txt").
 			printErrStreamToStdout().
+			oomRetry().
 			run()
 
     return {
