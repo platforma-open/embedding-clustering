@@ -2,7 +2,10 @@
 // minimal sequence support filter on the way. A separate template from embedding-clustering.tpl so that
 // changing the filter re-runs only this step: the clustering's identity does not include it.
 self := import("@platforma-sdk/workflow-tengo:tpl")
+units := import("@platforma-sdk/workflow-tengo:units")
 exec := import("@platforma-sdk/workflow-tengo:exec")
+limits := import("@platforma-sdk/workflow-tengo:exec.limits")
+execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
 assets := import("@platforma-sdk/workflow-tengo:assets")
 
 // exec.formula builders — size the results exec's RAM from its input files.
@@ -61,7 +64,7 @@ self.body(func(inputs) {
 		// clonotype). 2x measured need.
 		if !is_undefined(inputs.mem) {
 			resultBuilder = resultBuilder.resources({
-				onCPU: { cpu: 8, ram: string(inputs.mem) + "GiB" }
+				onCPU: { cpu: 8, ram: int(inputs.mem * units.GiB) }
 			})
 		} else {
 			resultBuilder = resultBuilder.resources({
@@ -74,6 +77,9 @@ self.body(func(inputs) {
 		builder = resultBuilder
 	}
 
+	if limits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
+		builder.oomRetry()
+	}
 	result := builder.
 		saveFile("abundances.tsv").
 		saveFile("cluster-to-seq.tsv").
@@ -84,7 +90,6 @@ self.body(func(inputs) {
 		saveFile("cluster-to-seq-top.tsv").
 		saveFile("cluster-radius-top.tsv").
 		saveFile("abundances-top.tsv").
-		oomRetry().
 		run()
 
 	return {

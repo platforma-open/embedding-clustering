@@ -1,5 +1,7 @@
 self := import("@platforma-sdk/workflow-tengo:tpl")
 exec := import("@platforma-sdk/workflow-tengo:exec")
+limits := import("@platforma-sdk/workflow-tengo:exec.limits")
+execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
 assets:= import("@platforma-sdk/workflow-tengo:assets")
 
 emptyCheckSw := assets.importSoftware("@platforma-open/milaboratories.embedding-clustering.software:empty-check")
@@ -18,7 +20,7 @@ self.body(func(inputs) {
     // reads by extension, so the same emptiness check serves both.
     fileName := is_undefined(inputs.fileName) ? "sequences.tsv" : inputs.fileName
     // Run script to check if input table is empty
-	emptyCheck := exec.builder().
+	emptyCheckBuilder := exec.builder().
 			software(emptyCheckSw).
 			mem("16GiB").
 			cpu(1).
@@ -27,9 +29,11 @@ self.body(func(inputs) {
 			arg("--input").arg(fileName).
 			arg("--input-separator").arg("\t").
 			saveFileContent("isFileEmpty.txt").
-			printErrStreamToStdout().
-			oomRetry().
-			run()
+			printErrStreamToStdout()
+	if limits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
+		emptyCheckBuilder.oomRetry()
+	}
+	emptyCheck := emptyCheckBuilder.run()
 
     return {
         emptyResult: emptyCheck.getFileContent("isFileEmpty.txt")
