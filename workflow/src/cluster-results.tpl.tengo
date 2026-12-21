@@ -4,7 +4,7 @@
 self := import("@platforma-sdk/workflow-tengo:tpl")
 units := import("@platforma-sdk/workflow-tengo:units")
 exec := import("@platforma-sdk/workflow-tengo:exec")
-limits := import("@platforma-sdk/workflow-tengo:exec.limits")
+execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
 execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
 assets := import("@platforma-sdk/workflow-tengo:assets")
 
@@ -77,7 +77,7 @@ self.body(func(inputs) {
 		builder = resultBuilder
 	}
 
-	if limits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
+	if execLimits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
 		builder.oomRetry()
 	}
 	result := builder.

@@ -1,6 +1,6 @@
 self := import("@platforma-sdk/workflow-tengo:tpl")
 exec := import("@platforma-sdk/workflow-tengo:exec")
-limits := import("@platforma-sdk/workflow-tengo:exec.limits")
+execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
 execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
 assets:= import("@platforma-sdk/workflow-tengo:assets")
 
@@ -30,7 +30,7 @@ self.body(func(inputs) {
 			arg("--input-separator").arg("\t").
 			saveFileContent("isFileEmpty.txt").
 			printErrStreamToStdout()
-	if limits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
+	if execLimits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
 		emptyCheckBuilder.oomRetry()
 	}
 	emptyCheck := emptyCheckBuilder.run()

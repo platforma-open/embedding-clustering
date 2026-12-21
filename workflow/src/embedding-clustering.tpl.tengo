@@ -3,7 +3,7 @@
 self := import("@platforma-sdk/workflow-tengo:tpl")
 units := import("@platforma-sdk/workflow-tengo:units")
 exec := import("@platforma-sdk/workflow-tengo:exec")
-limits := import("@platforma-sdk/workflow-tengo:exec.limits")
+execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
 execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
 assets := import("@platforma-sdk/workflow-tengo:assets")
 
@@ -42,11 +42,6 @@ self.body(func(inputs) {
 	}
 	// Optional noise re-clustering: re-cluster the HDBSCAN noise pile to rescue dense sub-groups.
 	rescueNoise := is_undefined(inputs.rescueNoise) ? true : inputs.rescueNoise
-
-	baseMemGiB := 32
-	if !is_undefined(inputs.mem) {
-		baseMemGiB = inputs.mem
-	}
 
 	if string(inputs.emptyOrNot.getData()) == "empty" {
 		// Nothing to cluster: cluster-results.tpl writes the empty tables.
@@ -91,7 +86,7 @@ self.body(func(inputs) {
 		// larger refined sets spill to a disk memmap instead of RAM).
 		if !is_undefined(inputs.mem) {
 			embClustBuilder = embClustBuilder.resources({
-				onCPU: { cpu: cpu, ram: int(baseMemGiB * units.GiB) }
+				onCPU: { cpu: cpu, ram: int(inputs.mem * units.GiB) }
 			})
 		} else {
 			size := f.size("input")
@@ -118,7 +113,7 @@ self.body(func(inputs) {
 			embClustBuilder = embClustBuilder.arg("--max-cluster-size").arg(string(inputs.maxClusterSize))
 		}
 
-		if limits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
+		if execLimits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
 			embClustBuilder.oomRetry()
 		}
 		embClust := embClustBuilder.
