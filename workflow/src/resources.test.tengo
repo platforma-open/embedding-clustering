@@ -1,0 +1,42 @@
+test := import("@platforma-sdk/workflow-tengo:test")
+f := import("@platforma-sdk/workflow-tengo:exec.formula")
+units := import("@platforma-sdk/workflow-tengo:units")
+resources := import(":resources")
+
+TestClusteringResources := func() {
+	req := resources.clustering(12, undefined)
+	files := ["embedding.parquet"]
+	ast := f.resolveAst(req.ram, { input: files }, files)
+	eval := func(bytes) {
+		return f.evaluateResource(ast, { size: func(files) { return bytes } }, "test")
+	}
+	test.isEqual(12, req.cpu)
+	test.isEqual(32 * units.GiB, eval(1))
+	// The old 256 GiB ceiling would truncate this request.
+	test.isEqual(280 * units.GiB, eval(32 * units.GiB))
+	test.isEqual(64 * units.GiB, f.fallbackOf(req.ram))
+}
+
+TestResultResources := func() {
+	req := resources.results(undefined)
+	tags := { mapping: ["dedup_mapping.tsv"], table: ["cloneTable.tsv"] }
+	ast := f.resolveAst(req.ram, tags, ["dedup_mapping.tsv", "cloneTable.tsv"])
+	eval := func(mapping, table) {
+		sizes := { "dedup_mapping.tsv": mapping, "cloneTable.tsv": table }
+		return f.evaluateResource(ast, { size: func(files) { return sizes[files[0]] } }, "test")
+	}
+	test.isEqual(8, req.cpu)
+	test.isEqual(4 * units.GiB, eval(1, 1))
+	test.isEqual(49 * units.GiB, eval(units.GiB, 2 * units.GiB))
+	test.isEqual(265 * units.GiB, eval(8 * units.GiB, units.GiB))
+	test.isEqual(64 * units.GiB, f.fallbackOf(req.ram))
+}
+
+TestManualMemory := func() {
+	cluster := resources.clustering(12, 4.5)
+	result := resources.results(4.5)
+	test.isEqual(12, cluster.cpu)
+	test.isEqual(8, result.cpu)
+	test.isEqual(4608 * units.MiB, cluster.ram)
+	test.isEqual(4608 * units.MiB, result.ram)
+}

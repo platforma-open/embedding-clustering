@@ -1,0 +1,23 @@
+f := import("@platforma-sdk/workflow-tengo:exec.formula")
+units := import("@platforma-sdk/workflow-tengo:units")
+
+clustering := func(cpu, memGiB) {
+	if !is_undefined(memGiB) {
+		return { cpu: cpu, ram: int(memGiB * units.GiB) }
+	}
+	// The input is streamed. Reserve room for the reduced matrix and refinement.
+	ram := f.size("input").times(8).plus(f.gib(24)).atLeast(f.gib(32)).staticFallback(f.gib(64))
+	return { cpu: cpu, ram: ram }
+}
+
+results := func(memGiB) {
+	if !is_undefined(memGiB) {
+		return { cpu: 8, ram: int(memGiB * units.GiB) }
+	}
+	// The mapping has one row per clonotype, the table one per sample and clonotype.
+	ram := f.size("mapping").times(32).plus(f.size("table").times(8)).
+		plus(f.gib(1)).atLeast(f.gib(4)).staticFallback(f.gib(64))
+	return { cpu: 8, ram: ram }
+}
+
+export { clustering: clustering, results: results }
