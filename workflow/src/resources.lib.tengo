@@ -1,6 +1,7 @@
 f := import("@platforma-sdk/workflow-tengo:exec.formula")
 units := import("@platforma-sdk/workflow-tengo:units")
 
+// Without resource formulas, both steps keep the previous 64 GiB unless overridden.
 clustering := func(cpu, memGiB) {
 	if !is_undefined(memGiB) {
 		return { cpu: cpu, ram: int(memGiB * units.GiB) }
