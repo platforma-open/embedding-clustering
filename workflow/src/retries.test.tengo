@@ -7,8 +7,8 @@ units := import("@platforma-sdk/workflow-tengo:units")
 resources := import(":resources")
 f := exec.formula
 
-// Record the inputs passed to the real builder. Its retry entries expose
-// the static RAM fallback, so evaluate the initial formulas separately.
+// Check the initial formula and static fallbacks here. The requests template
+// evaluates each retry's file-sized formula on a backend.
 check := func(configure, sizes, cpu, ram, staticRam) {
 	for enabled in [false, true] {
 		cmd := exec.builder().cmd("run").saveFile("output")
