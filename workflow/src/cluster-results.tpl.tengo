@@ -57,6 +57,8 @@ self.body(func(inputs) {
 			resources({ onCPU: resources.results(inputs.mem) })
 	}
 
+	// Without OOM reporting, oomRetry() starts with the largest retry
+	// allocation. Keep the original request on unsupported queues.
 	if execLimits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
 		builder.oomRetry()
 	}
