@@ -4,7 +4,6 @@ self := import("@platforma-sdk/workflow-tengo:tpl")
 resources := import(":resources")
 exec := import("@platforma-sdk/workflow-tengo:exec")
 execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
-execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
 assets := import("@platforma-sdk/workflow-tengo:assets")
 
 embeddingClusteringSw := assets.importSoftware("@platforma-open/milaboratories.embedding-clustering.software:embedding-clustering")
@@ -66,15 +65,13 @@ self.body(func(inputs) {
 			name("embedding-clustering").
 			software(embeddingClusteringSw).
 			printErrStreamToStdout().
-			addFile("embedding.parquet", inputs.embeddingMatrix, { tag: "input" }).
 			arg("--matrix").arg("embedding.parquet").
 			arg("--key-col").arg(inputs.keyCol).
 			arg("--dim-col").arg(inputs.dimCol).
 			arg("--value-col").arg(inputs.valueCol).
 			arg("--min-cluster-size").arg(string(minClusterSize)).
 			arg("--min-samples").arg(string(minSamples)).
-			arg("--threads").argExpr("{system.cpu}").
-			resources({ onCPU: resources.clustering(cpu, inputs.mem) })
+			arg("--threads").argExpr("{system.cpu}")
 
 		// Pass the embedding vector length D when the input column's spec annotation carries it, so the
 		// loader can size/validate the matrix without inferring D from the data.
@@ -91,11 +88,7 @@ self.body(func(inputs) {
 			embClustBuilder = embClustBuilder.arg("--max-cluster-size").arg(string(inputs.maxClusterSize))
 		}
 
-		// Without OOM reporting, oomRetry() starts with the largest retry
-		// allocation. Keep the original request on unsupported queues.
-		if execLimits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
-			embClustBuilder.oomRetry()
-		}
+		resources.configureClustering(embClustBuilder, inputs, cpu, execLimits.oomFallbacksSupported)
 		embClust := embClustBuilder.
 			saveFile("clusters.tsv").
 			saveFile("dedup_mapping.tsv").

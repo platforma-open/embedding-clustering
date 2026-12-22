@@ -5,7 +5,6 @@ self := import("@platforma-sdk/workflow-tengo:tpl")
 resources := import(":resources")
 exec := import("@platforma-sdk/workflow-tengo:exec")
 execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
-execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
 assets := import("@platforma-sdk/workflow-tengo:assets")
 
 processResultsSw := assets.importSoftware("@platforma-open/milaboratories.embedding-clustering.software:process-results")
@@ -35,13 +34,12 @@ self.body(func(inputs) {
 		// Shared empty-input guard: emit empty files with proper headers.
 		emptyFilesBuilder := exec.builder().
 			software(createEmptyFilesSw).
-			mem("1GiB").
-			cpu(1).
 			arg("--num-sequences").arg(string(inputs.numSequences))
 		if inputs.isSingleCell {
 			emptyFilesBuilder = emptyFilesBuilder.arg("--is-single-cell")
 		}
 		builder = emptyFilesBuilder
+		resources.configureEmptyResults(builder, execLimits.oomFallbacksSupported)
 	} else {
 		// Expand reps -> members via dedup_mapping, score each cluster's sequence support and dissolve those
 		// below the minimum; --distances uses the precomputed cosine distances (no Levenshtein, no 1.0 cap).
@@ -49,19 +47,12 @@ self.body(func(inputs) {
 			name("embedding-clustering-results").
 			software(processResultsSw).
 			addFile("clusters.tsv", inputs.clusters).
-			addFile("cloneTable.tsv", inputs.cloneTable, { tag: "table" }).
-			addFile("dedup_mapping.tsv", inputs.dedupMapping, { tag: "mapping" }).
 			addFile("centroid_distances.tsv", inputs.centroidDistances).
 			arg("--distances").arg("centroid_distances.tsv").
-			arg("--min-sequence-support").arg(string(minSequenceSupport)).
-			resources({ onCPU: resources.results(inputs.mem) })
+			arg("--min-sequence-support").arg(string(minSequenceSupport))
+		resources.configureResults(builder, inputs, execLimits.oomFallbacksSupported)
 	}
 
-	// Without OOM reporting, oomRetry() starts with the largest retry
-	// allocation. Keep the original request on unsupported queues.
-	if execLimits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
-		builder.oomRetry()
-	}
 	result := builder.
 		saveFile("abundances.tsv").
 		saveFile("cluster-to-seq.tsv").

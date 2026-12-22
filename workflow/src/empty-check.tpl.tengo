@@ -1,7 +1,7 @@
 self := import("@platforma-sdk/workflow-tengo:tpl")
 exec := import("@platforma-sdk/workflow-tengo:exec")
+resources := import(":resources")
 execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
-execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
 assets:= import("@platforma-sdk/workflow-tengo:assets")
 
 emptyCheckSw := assets.importSoftware("@platforma-open/milaboratories.embedding-clustering.software:empty-check")
@@ -22,19 +22,13 @@ self.body(func(inputs) {
     // Run script to check if input table is empty
 	emptyCheckBuilder := exec.builder().
 			software(emptyCheckSw).
-			mem("16GiB").
-			cpu(1).
 			addFile(fileName, inputs.seqTable).
 			arg("--output-dir").arg(".").
 			arg("--input").arg(fileName).
 			arg("--input-separator").arg("\t").
 			saveFileContent("isFileEmpty.txt").
 			printErrStreamToStdout()
-	// Without OOM reporting, oomRetry() starts with the largest retry
-	// allocation. Keep the original request on unsupported queues.
-	if execLimits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
-		emptyCheckBuilder.oomRetry()
-	}
+	resources.configureCheck(emptyCheckBuilder, execLimits.oomFallbacksSupported)
 	emptyCheck := emptyCheckBuilder.run()
 
     return {
