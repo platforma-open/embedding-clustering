@@ -1,0 +1,40 @@
+self := import("@platforma-sdk/workflow-tengo:tpl")
+file := import("@platforma-sdk/workflow-tengo:file")
+xsv := import("@platforma-sdk/workflow-tengo:pframes.xsv")
+pf := import("@platforma-sdk/workflow-tengo:pframes")
+exportTable := import(":export-table")
+
+self.defineOutputs("plain", "filtered", "plainReference", "filteredReference")
+self.body(func(inputs) {
+	columns := []
+	for id in inputs.headers {
+		columns = append(columns, { column: { spec: inputs.specs[id], data: inputs[id] }, header: id })
+	}
+	subset := { spec: inputs.specs.subset, data: inputs.subset }
+	// Compare with the previous SDK builders on the same sparse columns.
+	reference := func(filtered) {
+		if !filtered && inputs.format == "parquet" {
+			return file.exportFile(xsv.exportFrame([columns[0].column], "parquet", { cpu: 4, mem: inputs.ram }))
+		}
+		tb := filtered ? pf.tableBuilder(inputs.format).setJoinMode("full") : pf.tsvFileBuilder()
+		for i, item in columns {
+			if filtered {
+				tb.addPrimary("col" + string(i), {
+					__isPrimaryRef: "v1", column: item.column, filter: subset
+				}, { header: item.header })
+			} else {
+				tb.add(item.column, { header: item.header })
+			}
+		}
+		for i, header in inputs.axes { tb.setAxisHeader(columns[0].column.spec.axesSpec[i].name, header) }
+		tb.cpu(4)
+		tb.mem(inputs.ram)
+		return file.exportFile(tb.build())
+	}
+	return {
+		plain: file.exportFile(exportTable(columns, inputs.axes, undefined, inputs.ram, inputs.format)),
+		filtered: file.exportFile(exportTable(columns, inputs.axes, subset, inputs.ram, inputs.format)),
+		plainReference: reference(false),
+		filteredReference: reference(true)
+	}
+})
