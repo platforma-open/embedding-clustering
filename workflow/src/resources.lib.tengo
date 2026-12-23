@@ -1,0 +1,58 @@
+execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
+f := import("@platforma-sdk/workflow-tengo:exec.formula")
+units := import("@platforma-sdk/workflow-tengo:units")
+
+// Without resource formulas, both steps keep the previous 64 GiB unless overridden.
+clustering := func(cpu, memGiB) {
+	if !is_undefined(memGiB) {
+		return { cpu: cpu, ram: int(memGiB * units.GiB) }
+	}
+	// The input is streamed. Reserve room for the reduced matrix and refinement.
+	ram := f.size("input").times(8).plus(f.gib(24)).atLeast(f.gib(32)).staticFallback(f.gib(64))
+	return { cpu: cpu, ram: ram }
+}
+
+results := func(memGiB) {
+	if !is_undefined(memGiB) {
+		return { cpu: 8, ram: int(memGiB * units.GiB) }
+	}
+	// The mapping has one row per clonotype, the table one per sample and clonotype.
+	ram := f.size("mapping").times(32).plus(f.size("table").times(8)).
+		plus(f.gib(1)).atLeast(f.gib(4)).staticFallback(f.gib(64))
+	return { cpu: 8, ram: ram }
+}
+
+configure := func(cmd, request, supportsOom) {
+	queue := execConstants.HEAVY_QUEUE
+	cmd.resources({ queue: queue, onCPU: request })
+	// Without OOM reporting, oomRetry() starts with the largest retry
+	// allocation. Keep the initial request on unsupported queues.
+	if supportsOom(queue) {
+		cmd.oomRetry()
+	}
+}
+
+configureClustering := func(cmd, inputs, cpu, supportsOom) {
+	cmd.addFile("embedding.parquet", inputs.embeddingMatrix, { tag: "input" })
+	configure(cmd, clustering(cpu, inputs.mem), supportsOom)
+}
+
+configureResults := func(cmd, inputs, supportsOom) {
+	cmd.addFile("cloneTable.tsv", inputs.cloneTable, { tag: "table" })
+	cmd.addFile("dedup_mapping.tsv", inputs.dedupMapping, { tag: "mapping" })
+	configure(cmd, results(inputs.mem), supportsOom)
+}
+
+configureCheck := func(cmd, supportsOom) {
+	configure(cmd, { cpu: 1, ram: "16GiB" }, supportsOom)
+}
+
+configureEmptyResults := func(cmd, supportsOom) {
+	configure(cmd, { cpu: 1, ram: "1GiB" }, supportsOom)
+}
+
+export {
+	configureClustering: configureClustering, configureResults: configureResults,
+	configureCheck: configureCheck, configureEmptyResults: configureEmptyResults,
+	clustering: clustering, results: results
+}

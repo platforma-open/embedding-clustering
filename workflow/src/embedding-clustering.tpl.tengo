@@ -1,12 +1,10 @@
 // Embedding-distance clustering. main.tpl.tengo renders this to do the actual work; cluster-results.tpl turns its
 // output into the block's tables.
 self := import("@platforma-sdk/workflow-tengo:tpl")
+resources := import(":resources")
 exec := import("@platforma-sdk/workflow-tengo:exec")
+execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
 assets := import("@platforma-sdk/workflow-tengo:assets")
-
-
-// exec.formula builders — size the clustering exec's RAM from its input file.
-f := exec.formula
 
 embeddingClusteringSw := assets.importSoftware("@platforma-open/milaboratories.embedding-clustering.software:embedding-clustering")
 
@@ -40,11 +38,6 @@ self.body(func(inputs) {
 	// Optional noise re-clustering: re-cluster the HDBSCAN noise pile to rescue dense sub-groups.
 	rescueNoise := is_undefined(inputs.rescueNoise) ? true : inputs.rescueNoise
 
-	baseMemGiB := 32
-	if !is_undefined(inputs.mem) {
-		baseMemGiB = inputs.mem
-	}
-
 	if string(inputs.emptyOrNot.getData()) == "empty" {
 		// Nothing to cluster: cluster-results.tpl writes the empty tables.
 		return {
@@ -72,7 +65,6 @@ self.body(func(inputs) {
 			name("embedding-clustering").
 			software(embeddingClusteringSw).
 			printErrStreamToStdout().
-			addFile("embedding.parquet", inputs.embeddingMatrix, { tag: "input" }).
 			arg("--matrix").arg("embedding.parquet").
 			arg("--key-col").arg(inputs.keyCol).
 			arg("--dim-col").arg(inputs.dimCol).
@@ -80,25 +72,6 @@ self.body(func(inputs) {
 			arg("--min-cluster-size").arg(string(minClusterSize)).
 			arg("--min-samples").arg(string(minSamples)).
 			arg("--threads").argExpr("{system.cpu}")
-
-		// Resources: an explicit `mem` (Advanced Settings) is honored verbatim; otherwise RAM scales
-		// with the input parquet size (f.size). Streaming + IncrementalPCA decouples RAM from input
-		// size (the full N x D matrix is never held), so peak RSS is bounded by the reduced N x k
-		// array + HDBSCAN + the refinement re-PCA budget (RAM_BUDGET_GIB=16 in the software;
-		// larger refined sets spill to a disk memmap instead of RAM).
-		if !is_undefined(inputs.mem) {
-			embClustBuilder = embClustBuilder.resources({
-				onCPU: { cpu: cpu, ram: string(baseMemGiB) + "GiB" }
-			})
-		} else {
-			size := f.size("input")
-			embClustBuilder = embClustBuilder.resources({
-				onCPU: {
-					cpu: cpu,
-					ram: size.times(8).plus(f.gib(24)).between(f.gib(32), f.gib(256)).staticFallback(f.gib(64))
-				}
-			})
-		}
 
 		// Pass the embedding vector length D when the input column's spec annotation carries it, so the
 		// loader can size/validate the matrix without inferring D from the data.
@@ -115,6 +88,7 @@ self.body(func(inputs) {
 			embClustBuilder = embClustBuilder.arg("--max-cluster-size").arg(string(inputs.maxClusterSize))
 		}
 
+		resources.configureClustering(embClustBuilder, inputs, cpu, execLimits.oomFallbacksSupported)
 		embClust := embClustBuilder.
 			saveFile("clusters.tsv").
 			saveFile("dedup_mapping.tsv").
