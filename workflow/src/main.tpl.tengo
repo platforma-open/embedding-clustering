@@ -1,6 +1,7 @@
 // Embedding-distance clustering block. Clusters per-clonotype embeddings (e.g. ESM-2 vectors) by
 // distance in the learned space using HDBSCAN. The clustering itself lives in embedding-clustering.tpl;
 // this template resolves inputs, runs the empty-input guard, and builds the output pFrames.
+units := import("@platforma-sdk/workflow-tengo:units")
 wf := import("@platforma-sdk/workflow-tengo:workflow")
 assets:= import("@platforma-sdk/workflow-tengo:assets")
 xsv := import("@platforma-sdk/workflow-tengo:pframes.xsv")
@@ -125,8 +126,12 @@ wf.body(func(args) {
 	if !is_undefined(args.mem) {
 		baseMemGiB = args.mem
 	}
-	defaultConvMem := string(int(math.max(16, baseMemGiB / 8))) + "GiB"
-	defaultConvCpu := 1
+	// A flat formula keeps the initial grant and allows PTabler to retry on OOM.
+	convBytes := int(math.max(16, baseMemGiB / 8)) * units.GiB
+	importOptions := {
+		splitDataAndSpec: true, cpu: 1,
+		memSlope: 0, memIntercept: convBytes, memFloor: convBytes
+	}
 
 	// Optional subset filter; the embedding matrix and the clone table keep only its clonotypes, so
 	// only they are clustered
@@ -353,7 +358,7 @@ wf.body(func(args) {
 		}],
 		storageFormat: "Parquet",
 		partitionKeyLength: 1
-	}, {splitDataAndSpec: true, cpu: defaultConvCpu, mem: defaultConvMem})
+	}, importOptions)
 	abundancesPf = deanonymizeSampleKeys(abundancesPf)
 
 	abundancesPerClusterPf := xsv.importFile(clusterResults.output("abundancesPerCluster"), "tsv", {
@@ -397,7 +402,7 @@ wf.body(func(args) {
 		}],
 		storageFormat: "Parquet",
 		partitionKeyLength: 0
-	}, {splitDataAndSpec: true, cpu: defaultConvCpu, mem: defaultConvMem})
+	}, importOptions)
 
 	cloneToClusterPf := xsv.importFile(clusterResults.output("cloneToCluster"), "tsv", {
 		axes: [{
@@ -415,7 +420,7 @@ wf.body(func(args) {
 		}],
 		storageFormat: "Parquet",
 		partitionKeyLength: 0
-	}, {splitDataAndSpec: true, cpu: defaultConvCpu, mem: defaultConvMem})
+	}, importOptions)
 
 	cloneToClusterLinkPf := xsv.importFile(clusterResults.output("cloneToCluster"), "tsv", {
 		axes: [
@@ -439,7 +444,7 @@ wf.body(func(args) {
 		}],
 		storageFormat: "Parquet",
 		partitionKeyLength: 0
-	}, {splitDataAndSpec: true, cpu: defaultConvCpu, mem: defaultConvMem})
+	}, importOptions)
 
 	seqColumns := [
 	{
@@ -523,7 +528,7 @@ wf.body(func(args) {
 		columns: seqColumns,
 		storageFormat: "Parquet",
 		partitionKeyLength: 0
-	}, {splitDataAndSpec: true, cpu: defaultConvCpu, mem: defaultConvMem})
+	}, importOptions)
 
 	distancesPf := xsv.importFile(clusterResults.output("distanceToCentroid"), "tsv", {
 		axes: [{
@@ -549,7 +554,7 @@ wf.body(func(args) {
 		}],
 		storageFormat: "Parquet",
 		partitionKeyLength: 0
-	}, {splitDataAndSpec: true, cpu: defaultConvCpu, mem: defaultConvMem})
+	}, importOptions)
 
 	clusterRadiusPf := xsv.importFile(clusterResults.output("clusterRadius"), "tsv", {
 		axes: [{
@@ -572,7 +577,7 @@ wf.body(func(args) {
 		}],
 		storageFormat: "Parquet",
 		partitionKeyLength: 0
-	}, {splitDataAndSpec: true, cpu: defaultConvCpu, mem: defaultConvMem})
+	}, importOptions)
 
 	// building outputs & exports
 	traceLabel := traceLabelLib.build(args, embSpec)
@@ -633,7 +638,7 @@ wf.body(func(args) {
 			}],
 			storageFormat: "Parquet",
 			partitionKeyLength: 1
-		}, {splitDataAndSpec: true, cpu: defaultConvCpu, mem: defaultConvMem})
+		}, importOptions)
 	abundancesTopPf = deanonymizeSampleKeys(abundancesTopPf)
 
 	clusterToSeqTopPf := xsv.importFile(clusterResults.output("clusterToSeqTop"), "tsv", {
@@ -644,7 +649,7 @@ wf.body(func(args) {
 		columns: seqColumns,
 		storageFormat: "Parquet",
 		partitionKeyLength: 0
-	}, {splitDataAndSpec: true, cpu: defaultConvCpu, mem: defaultConvMem})
+	}, importOptions)
 
 	clusterRadiusTopPf := xsv.importFile(clusterResults.output("clusterRadiusTop"), "tsv", {
 		axes: [{
@@ -667,7 +672,7 @@ wf.body(func(args) {
 		}],
 		storageFormat: "Parquet",
 		partitionKeyLength: 0
-	}, {splitDataAndSpec: true, cpu: defaultConvCpu, mem: defaultConvMem})
+	}, importOptions)
 
 	bubblePlotPfBuilder := pframes.pFrameBuilder()
 	for pf in [abundancesTopPf, clusterToSeqTopPf, clusterRadiusTopPf] {
